@@ -1,0 +1,31 @@
+# Lab 9, zadanie 2, obszar 2: brama jakosci jako przeplyw wielokrotnego uzytku.
+# Wywolywana z ci.yml i cd.yml - definicja nie jest duplikowana.
+name: Brama jakosci
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  jakosc-kodu:
+    name: Lint i testy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobranie kodu repozytorium
+        uses: actions/checkout@v4
+
+      - name: Konfiguracja interpretera Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Instalacja zaleznosci
+        run: pip install -r requirements-ci.txt
+
+      - name: Analiza statyczna kodu
+        run: make lint
+
+      - name: Testy jednostkowe
+        run: make test
