@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+.dvc/cache
+data/
+mlruns/
+mlartifacts/
+optuna.db
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+*.png
+lab2.py

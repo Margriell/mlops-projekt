@@ -1,0 +1,16 @@
+# Konfiguracja projektu (Lab 6) - jedno zrodlo prawdy dla API, train.py i tune.py.
+# Wartosci zalezne od srodowiska (adres MLflow, adres bazy) mozna nadpisac
+# zmiennymi srodowiskowymi MLFLOW_URI i DATABASE_URL.
+mlflow:
+  tracking_uri: http://127.0.0.1:5000
+  eksperyment_treningu: trening-finalny
+
+model:
+  nazwa: klasyfikator-nowotworow
+  alias: champion
+  liczba_cech: 30
+
+optuna:
+  storage: sqlite:///optuna.db
+  nazwa_badania: klasyfikator-nowotworow
+  liczba_prob: 10

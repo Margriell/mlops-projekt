@@ -1,0 +1,11 @@
+# Lab 4, cw. samodzielne 2: ruff uruchamiany automatycznie przed kazdym commitem
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.4
+    hooks:
+      - id: ruff-check
+        args: [src/, tests/]
+        pass_filenames: false
+      - id: ruff-format
+        args: [src/, tests/]
+        pass_filenames: false

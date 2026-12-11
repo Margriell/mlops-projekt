@@ -1,0 +1,11 @@
+# Zaleznosci potrzebne w CI do `make lint` i `make test` (Lab 8)
+scikit-learn==1.9.1
+numpy
+optuna
+mlflow==3.18.0
+fastapi
+httpx
+pyyaml
+psycopg2-binary
+ruff
+pytest

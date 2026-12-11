@@ -1,0 +1,10 @@
+# Lab 6, cw. 4: pierwsza, jednoetapowa wersja obrazu (do porownania rozmiaru)
+# Budowa: docker build -f Dockerfile.jednoetapowy -t projekt-api:0.1 .
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements-api.txt .
+RUN pip install -r requirements-api.txt
+COPY config.yaml .
+COPY src/ ./src/
+EXPOSE 8000
+CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]

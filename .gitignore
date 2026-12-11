@@ -1,0 +1,18 @@
+# Sekrety (Lab 7)
+.env
+
+# Srodowisko i cache
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Lokalne wyniki eksperymentow (Lab 3)
+mlruns/
+mlartifacts/
+optuna.db
+confusion_matrix.png
+
+# Dane wersjonowane przez DVC
+data/
