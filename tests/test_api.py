@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from src import api
 from src.api import InformacjaOModelu, app
+from src.wersja import pobierz_wersje
 
 
 class ModelZastepczy:
@@ -81,3 +82,10 @@ def test_model_info(klient, monkeypatch):
 def test_history_bez_bazy_503(klient):
     odpowiedz = klient.get("/history")
     assert odpowiedz.status_code == 503
+
+
+def test_version(klient):
+    """Punkt /version zwraca wersje zgodna z src/wersja.py (Lab 9, zadanie 1)."""
+    odpowiedz = klient.get("/version")
+    assert odpowiedz.status_code == 200
+    assert odpowiedz.json() == {"wersja": pobierz_wersje()}
