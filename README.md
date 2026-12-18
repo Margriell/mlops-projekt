@@ -236,6 +236,29 @@ W `Dockerfile` finalny etap robi `apt-get upgrade` i usuwa `pip`, żeby obraz pr
 * **Podsumowanie** uruchomienia (`GITHUB_STEP_SUMMARY`): opublikowane tagi, liczba podatności
   według istotności i czas budowy.
 
+**Czas od scalenia do obrazu w rejestrze** (z logów GitHub Actions):
+
+| | Przed (wydanie 1.0.0) | Po (wydanie 1.1.0) |
+|---|---|---|
+| Scalenie do `main` | 01:03:23 | 01:22:05 |
+| Obraz w rejestrze | 01:07:15 | 01:25:12 |
+| **Razem** | **3 min 52 s** | **3 min 7 s** |
+| Brama jakości (lint i testy) | równolegle, nie blokowała | 1 min 28 s, przed budową |
+| Budowa obrazu | 2 min 47 s (pusty cache) | 33 s (warstwy z cache) |
+| Skan Trivy + raporty SARIF i JSON | 25 s | 36 s |
+
+Tych liczb nie wolno porównywać wprost: przy pomiarze „przed” cache budowy był pusty,
+a „po” budowa korzystała z warstw zapisanych wcześniej, więc to nie samo `needs` skróciło czas.
+Z porównania zadań widać za to koszt sekwencji: publikacja czeka na bramę jakości, czyli
+około 1,5 minuty. Przy zimnym cache całość trwałaby mniej więcej 1,5 min + 3 min budowy
++ skany, czyli ponad 5 minut zamiast niecałych 4 przed zmianą.
+
+Ten koszt uważam za uzasadniony. Wcześniej obraz mógł trafić do rejestru, mimo że testy
+na tym samym commicie jednocześnie się wywalały. Teraz do `latest` nie dojdzie nic,
+co nie przeszło lintu i testów, a półtorej minuty w skali wydania nie ma znaczenia.
+Dodatkowe skany (SARIF i JSON) kosztują razem około 25 s, ale dają raport w artefakcie
+i liczby w podsumowaniu uruchomienia.
+
 ### Wydanie 1.1.0 ścieżką `release/*`
 
 Zmiana funkcjonalna: punkt `/version` (PR #7, zmiana zgodna wstecz, więc rośnie człon
