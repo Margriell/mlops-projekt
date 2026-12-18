@@ -84,6 +84,13 @@ def test_history_bez_bazy_503(klient):
     assert odpowiedz.status_code == 503
 
 
+@pytest.mark.parametrize("limit", [-5, 0, 101])
+def test_history_zly_limit_422(klient, limit):
+    """Limit spoza zakresu 1-100 jest odrzucany, zamiast dawac blad 500 z bazy."""
+    odpowiedz = klient.get(f"/history?limit={limit}")
+    assert odpowiedz.status_code == 422
+
+
 def test_version(klient):
     """Punkt /version zwraca wersje zgodna z src/wersja.py (Lab 9, zadanie 1)."""
     odpowiedz = klient.get("/version")
