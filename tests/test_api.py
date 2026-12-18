@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from src import api
 from src.api import InformacjaOModelu, app
+from src.wersja import pobierz_wersje
 
 
 class ModelZastepczy:
@@ -88,3 +89,10 @@ def test_history_zly_limit_422(klient, limit):
     """Limit spoza zakresu 1-100 jest odrzucany, zamiast dawac blad 500 z bazy."""
     odpowiedz = klient.get(f"/history?limit={limit}")
     assert odpowiedz.status_code == 422
+
+
+def test_version(klient):
+    """Punkt /version zwraca wersje zgodna z src/wersja.py (Lab 9, zadanie 1)."""
+    odpowiedz = klient.get("/version")
+    assert odpowiedz.status_code == 200
+    assert odpowiedz.json() == {"wersja": pobierz_wersje()}

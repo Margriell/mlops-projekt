@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from src import db
 from src.config import ALIAS_MODELU, LICZBA_CECH, MLFLOW_URI, NAZWA_MODELU
+from src.wersja import pobierz_wersje
 
 
 class ZadaniePredykcji(BaseModel):
@@ -69,9 +70,15 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="API projektu semestralnego",
     description="Serwowanie modelu klasyfikacyjnego z rejestru MLflow",
-    version="1.0.0",
+    version=pobierz_wersje(),
     lifespan=lifespan,
 )
+
+
+@app.get("/version")
+def wersja():
+    """Zwraca wersje uslugi (SemVer), ta sama co w znaczniku obrazu (Lab 9)."""
+    return {"wersja": pobierz_wersje()}
 
 
 @app.get("/health")
