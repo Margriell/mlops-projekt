@@ -1,16 +1,25 @@
 """API predykcyjne projektu (Lab 5, rozszerzone w Lab 6 i 7)."""
 
+import json
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import mlflow.sklearn
 import numpy as np
+import psycopg2
 from fastapi import FastAPI, HTTPException, Query
 from mlflow.tracking import MlflowClient
 from pydantic import BaseModel, Field
 
 from src import db
 from src.config import ALIAS_MODELU, LICZBA_CECH, MLFLOW_URI, NAZWA_MODELU
+from src.export_model import KATALOG_DOCELOWY, PLIK_INFO
 from src.wersja import pobierz_wersje
+
+# Lab 10: "lokalne" to model zapisany w obrazie, "rejestr" to serwer MLflow
+ZRODLO_MODELU = os.getenv("ZRODLO_MODELU", "lokalne")
+SCIEZKA_MODELU = os.getenv("SCIEZKA_MODELU", str(KATALOG_DOCELOWY))
 
 
 class ZadaniePredykcji(BaseModel):
@@ -49,16 +58,28 @@ class InformacjaOModelu(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Ladowanie modelu przy starcie aplikacji i sprzatanie przy zamknieciu."""
-    mlflow.set_tracking_uri(MLFLOW_URI)
-    print(f"Ladowanie modelu models:/{NAZWA_MODELU}@{ALIAS_MODELU} z {MLFLOW_URI}")
-    app.state.model = mlflow.sklearn.load_model(
-        f"models:/{NAZWA_MODELU}@{ALIAS_MODELU}"
-    )
+    if ZRODLO_MODELU == "rejestr":
+        mlflow.set_tracking_uri(MLFLOW_URI)
+        identyfikator = f"models:/{NAZWA_MODELU}@{ALIAS_MODELU}"
+    elif ZRODLO_MODELU == "lokalne":
+        identyfikator = SCIEZKA_MODELU
+    else:
+        raise RuntimeError(
+            f"Nieznane zrodlo modelu: {ZRODLO_MODELU}. "
+            "Dozwolone wartosci: lokalne, rejestr."
+        )
+    print(f"Ladowanie modelu: {identyfikator}", flush=True)
+    app.state.model = mlflow.sklearn.load_model(identyfikator)
 
     # Konfiguracja bazy danych, jesli srodowisko ja udostepnia (Lab 7)
     app.state.db_dsn = db.pobierz_dsn()
     if app.state.db_dsn:
-        db.inicjalizuj_baze(app.state.db_dsn)
+        try:
+            db.inicjalizuj_baze(app.state.db_dsn)
+        except psycopg2.Error as blad:
+            # Niedostepna baza wylacza tylko historie, nie predykcje
+            print(f"Ostrzezenie: baza niedostepna, historia wylaczona: {blad}")
+            app.state.db_dsn = None
     else:
         print(
             "Ostrzezenie: brak DATABASE_URL, historia predykcji nie bedzie zapisywana"
@@ -69,7 +90,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="API projektu semestralnego",
-    description="Serwowanie modelu klasyfikacyjnego z rejestru MLflow",
+    description="Serwowanie modelu klasyfikacyjnego",
     version=pobierz_wersje(),
     lifespan=lifespan,
 )
@@ -95,7 +116,10 @@ def predict(zadanie: ZadaniePredykcji):
 
     # Zapis predykcji do bazy, o ile baza jest skonfigurowana (Lab 7)
     if getattr(app.state, "db_dsn", None):
-        db.zapisz_predykcje(app.state.db_dsn, zadanie.cechy, wynik)
+        try:
+            db.zapisz_predykcje(app.state.db_dsn, zadanie.cechy, wynik)
+        except psycopg2.Error as blad:
+            print(f"Ostrzezenie: nie zapisano predykcji: {blad}", flush=True)
 
     return OdpowiedzPredykcji(
         klasa=wynik,
@@ -118,7 +142,10 @@ def predict_batch(zadanie: ZadaniePredykcjiPaczki):
 
 
 def pobierz_info_modelu() -> InformacjaOModelu:
-    """Odczytuje z rejestru MLflow wersje wskazywana przez alias i jej metryki."""
+    """Zwraca wersje modelu i metryki: z pliku w obrazie albo z rejestru."""
+    if ZRODLO_MODELU == "lokalne":
+        plik = Path(SCIEZKA_MODELU) / PLIK_INFO
+        return InformacjaOModelu(**json.loads(plik.read_text(encoding="utf-8")))
     klient = MlflowClient(tracking_uri=MLFLOW_URI)
     wersja = klient.get_model_version_by_alias(NAZWA_MODELU, ALIAS_MODELU)
     run = klient.get_run(wersja.run_id)

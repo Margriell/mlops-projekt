@@ -96,3 +96,20 @@ def test_version(klient):
     odpowiedz = klient.get("/version")
     assert odpowiedz.status_code == 200
     assert odpowiedz.json() == {"wersja": pobierz_wersje()}
+
+
+def test_start_z_modelem_lokalnym_i_niedostepna_baza(monkeypatch):
+    """Lab 10: model z dysku, a brak bazy wylacza tylko historie."""
+    monkeypatch.setattr(api, "ZRODLO_MODELU", "lokalne")
+    monkeypatch.setattr(api.mlflow.sklearn, "load_model", lambda _: ModelZastepczy())
+    monkeypatch.setenv("DATABASE_URL", "postgresql://a:b@127.0.0.1:1/brak")
+
+    with TestClient(app) as klient:
+        assert klient.post("/predict", json={"cechy": [1.0] * 30}).status_code == 200
+        assert klient.get("/history").status_code == 503
+
+
+def test_nieznane_zrodlo_modelu(monkeypatch):
+    monkeypatch.setattr(api, "ZRODLO_MODELU", "chmura")
+    with pytest.raises(RuntimeError), TestClient(app):
+        pass

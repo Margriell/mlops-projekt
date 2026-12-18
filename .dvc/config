@@ -1,0 +1,6 @@
+[core]
+    remote = lokalny
+['remote "lokalny"']
+    url = C:/dvc-store
+['remote "drugi"']
+    url = C:/dvc-store-drugi

@@ -27,6 +27,8 @@ RUN useradd --create-home --uid 1000 aplikacja
 # Konfiguracja i kod aplikacji
 COPY config.yaml .
 COPY src/ ./src/
+# Lab 10: model w obrazie (przed budowa: make export-model)
+COPY artefakty ./artefakty
 
 USER aplikacja
 EXPOSE 8000

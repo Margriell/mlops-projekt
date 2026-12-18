@@ -1,13 +1,13 @@
 PYTHON = python
 KATALOGI = src/ tests/
 
-.PHONY: install data lint format test tune train all serve clean
+.PHONY: install data lint format test tune train export-model all serve clean
 
 install:
 	pip install -r requirements.txt
 
 data:
-	@echo "Pominelismy DVC, korzystamy z danych scikit-learn"
+	dvc pull
 
 lint:
 	ruff check $(KATALOGI)
@@ -24,6 +24,10 @@ tune: data
 
 train: data
 	$(PYTHON) -m src.train
+
+# Lab 10: model z rejestru do artefakty/ (wymaga MLflow, poza 'all')
+export-model:
+	$(PYTHON) -m src.export_model
 
 # Lab 5: serwer API (poza 'all', bo dziala bezterminowo)
 serve:

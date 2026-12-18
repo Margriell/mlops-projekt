@@ -7,6 +7,7 @@ Model `RandomForestClassifier` na zbiorze Breast Cancer Wisconsin, strojony Optu
 
 | Ścieżka | Lab | Rola |
 |---|---|---|
+| `requirements.txt`, `environment.yml`, `pyproject.toml`, `.dvc/`, `data/*.dvc`, `notebooks/` | 1 | środowisko (venv, uv, conda) i wersjonowanie danych (DVC) |
 | `lab2.py` | 2 | Optuna: baseline, strojenie, wizualizacje |
 | `src/train_tracked.py`, `src/tune_tracked.py`, `src/tune_nested.py`, `src/register_model*.py`, `src/compare_versions.py`, `src/predict_from_registry.py` | 3 | MLflow: logowanie, callback Optuny, rejestr, aliasy |
 | `src/data.py`, `src/evaluate.py`, `src/train.py`, `src/tune.py`, `tests/`, `Makefile`, `pyproject.toml`, `.pre-commit-config.yaml` | 4 | modularyzacja, ruff, pytest, make, pre-commit |
@@ -27,6 +28,48 @@ curl http://127.0.0.1:8000/health
 ```
 
 Najważniejsze cele `make`: `lint`, `format`, `test`, `tune`, `train`, `serve`, `clean`, `all`.
+
+## Lab 1 – środowisko i dane (DVC)
+
+Środowisko lokalne to `.venv` (venv), zależności są w `requirements.txt` (pełne środowisko
+deweloperskie) oraz w `environment.yml` (conda, środowisko `mlops` na Pythonie 3.11).
+Dane są pod kontrolą DVC: w Gicie jest tylko mały plik `data/*.csv.dvc` z sumą kontrolną md5,
+a sam plik leży w magazynie.
+
+| Narzędzie | Czas instalacji `numpy` + `scikit-learn` | Plik z zależnościami | Odtworzenie jedną komendą | Kiedy używać |
+|---|---|---|---|---|
+| venv + pip | 131,8 s | `requirements.txt` (`pip freeze`) | `pip install -r requirements.txt` | prosty projekt w czystym Pythonie, bez dodatkowych narzędzi |
+| uv | 19,5 s (ok. 6,8× szybciej niż pip) | `requirements.txt` albo `pyproject.toml` | `uv pip install -r requirements.txt` | to samo co pip, tylko szybciej, np. w CI i przy częstym odtwarzaniu środowiska |
+| conda | 107,2 s (`conda install` po utworzeniu środowiska, samo `conda create python=3.11` to 65,5 s) | `environment.yml` | `conda env create -f environment.yml` (61,3 s) | gdy potrzebne są zależności spoza Pythona (CUDA, MKL, kompilatory) albo konkretna wersja interpretera |
+| DVC | – | pliki `*.dvc` | `dvc pull` | wersjonuje **dane** i duże pliki; Git zostaje przy kodzie, a w repozytorium ląduje tylko wskaźnik z hashem, więc rozmiar repo nie zależy od rozmiaru danych |
+
+Pomiary robiłam na tym samym komputerze (Windows 11, to samo łącze), za każdym razem od zera:
+`pip --no-cache-dir`, `uv --no-cache`, `conda` ze świeżym środowiskiem.
+
+**Drugi magazyn DVC.** Oprócz `lokalny` (`C:/dvc-store`, domyślny, dane `housing.csv`)
+skonfigurowałam magazyn `drugi` (`C:/dvc-store-drugi`) i wypchnęłam do niego drugi zbiór
+`data/diabetes.csv` poleceniem `dvc push -r drugi`. Skrypt proponuje tu Dysk Google lub dysk
+sieciowy, ale nie miałam do żadnego z nich dostępu, więc drugi katalog lokalny robi jego
+rolę. Zmiana typu magazynu to w DVC tylko inny adres w `.dvc/config`.
+
+**Odtworzenie projektu z samego repozytorium.** Kolegi z grupy nie miałam, więc sklonowałam
+własne repozytorium do pustego katalogu i odtworzyłam środowisko (`uv venv`,
+`uv pip install -r requirements.txt` – 98 s), dane (`dvc pull`) oraz uruchomiłam `ruff` i testy.
+Na jakie problemy trafiłam:
+
+1. `dvc` nie było w `requirements.txt` (był zainstalowany tylko lokalnie), więc w klonie
+   `dvc pull` kończył się błędem `No module named dvc`. Dopisałam `dvc` do zależności.
+2. Magazyn DVC to katalog na moim komputerze (`C:/dvc-store`), więc `dvc pull` zadziała
+   tylko tam, gdzie ten katalog jest osiągalny. Na innym komputerze trzeba by dać magazyn
+   w sieci albo w chmurze (S3, Dysk Google, Azure Blob).
+3. `conda env create -f environment.yml` pytał o akceptację licencji kanału `defaults`
+   Anaconda. W `environment.yml` zostawiłam tylko `conda-forge` i uruchamiam z
+   `CONDA_DEFAULT_CHANNELS=conda-forge`. Plik wyeksportowałam z `--no-builds` i bez linii
+   `prefix:` (zawierała ścieżkę z nazwą użytkownika). Zawiera pakiety Windowsowe (`vc`, `ucrt`),
+   więc na Linuxie trzeba by go wyeksportować od nowa.
+
+**Repozytorium.** W skrypcie jest prywatne repozytorium, ale ochrona gałęzi z Lab 8 nie działa
+na prywatnym repozytorium w darmowym planie, więc jest ono publiczne.
 
 ## Lab 2 – Optuna
 
@@ -235,6 +278,29 @@ W `Dockerfile` finalny etap robi `apt-get upgrade` i usuwa `pip`, żeby obraz pr
   zostaje także wtedy, gdy brama odrzuci obraz.
 * **Podsumowanie** uruchomienia (`GITHUB_STEP_SUMMARY`): opublikowane tagi, liczba podatności
   według istotności i czas budowy.
+
+**Czas od scalenia do obrazu w rejestrze** (z logów GitHub Actions):
+
+| | Przed (wydanie 1.0.0) | Po (wydanie 1.1.0) |
+|---|---|---|
+| Scalenie do `main` | 01:03:23 | 01:22:05 |
+| Obraz w rejestrze | 01:07:15 | 01:25:12 |
+| **Razem** | **3 min 52 s** | **3 min 7 s** |
+| Brama jakości (lint i testy) | równolegle, nie blokowała | 1 min 28 s, przed budową |
+| Budowa obrazu | 2 min 47 s (pusty cache) | 33 s (warstwy z cache) |
+| Skan Trivy + raporty SARIF i JSON | 25 s | 36 s |
+
+Tych liczb nie wolno porównywać wprost: przy pomiarze „przed” cache budowy był pusty,
+a „po” budowa korzystała z warstw zapisanych wcześniej, więc to nie samo `needs` skróciło czas.
+Z porównania zadań widać za to koszt sekwencji: publikacja czeka na bramę jakości, czyli
+około 1,5 minuty. Przy zimnym cache całość trwałaby mniej więcej 1,5 min + 3 min budowy
++ skany, czyli ponad 5 minut zamiast niecałych 4 przed zmianą.
+
+Ten koszt uważam za uzasadniony. Wcześniej obraz mógł trafić do rejestru, mimo że testy
+na tym samym commicie jednocześnie się wywalały. Teraz do `latest` nie dojdzie nic,
+co nie przeszło lintu i testów, a półtorej minuty w skali wydania nie ma znaczenia.
+Dodatkowe skany (SARIF i JSON) kosztują razem około 25 s, ale dają raport w artefakcie
+i liczby w podsumowaniu uruchomienia.
 
 ### Wydanie 1.1.0 ścieżką `release/*`
 
