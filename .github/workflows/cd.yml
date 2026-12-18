@@ -24,6 +24,21 @@ jobs:
       - name: Pobranie kodu repozytorium
         uses: actions/checkout@v4
 
+      # Lab 10: CD nie ma dostepu do lokalnego MLflow, wiec model jest trenowany
+      # (te same dane, ziarno i parametry) w tymczasowym rejestrze i eksportowany
+      - name: Konfiguracja interpretera Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Trening i eksport modelu do obrazu
+        env:
+          MLFLOW_URI: sqlite:///mlflow-ci.db
+        run: |
+          pip install -r requirements-ci.txt
+          python -m src.train
+          python -m src.export_model
+
       - name: Konfiguracja srodowiska budowania Buildx
         uses: docker/setup-buildx-action@v3
 

@@ -6,6 +6,7 @@ data/
 mlruns/
 mlartifacts/
 optuna.db
+*.db
 tests/
 __pycache__/
 *.pyc

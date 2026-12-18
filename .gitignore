@@ -14,6 +14,10 @@ mlartifacts/
 optuna.db
 confusion_matrix.png
 
+# Model wyeksportowany do obrazu (Lab 10)
+artefakty/
+*.db
+
 # Notebooki
 .ipynb_checkpoints/
 
