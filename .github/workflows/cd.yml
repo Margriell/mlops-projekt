@@ -11,8 +11,14 @@ permissions:
   contents: read
 
 jobs:
+  # Lab 9, zadanie 2, obszar 1: najpierw weryfikacja kodu (ten sam przeplyw co w CI)
+  jakosc:
+    uses: ./.github/workflows/jakosc.yml
+
   publikacja-obrazu:
     name: Budowa, skan i publikacja obrazu
+    # Publikacja startuje dopiero po pomyslnym zakonczeniu bramy jakosci
+    needs: jakosc
     runs-on: ubuntu-latest
     steps:
       - name: Pobranie kodu repozytorium
@@ -20,6 +26,9 @@ jobs:
 
       - name: Konfiguracja srodowiska budowania Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Start pomiaru czasu budowy
+        run: echo "START_BUDOWY=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Budowa obrazu do skanowania
         uses: docker/build-push-action@v6
@@ -31,17 +40,45 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Skanowanie obrazu narzedziem Trivy
+      - name: Koniec pomiaru czasu budowy
+        run: echo "CZAS_BUDOWY=$(( $(date +%s) - START_BUDOWY ))" >> "$GITHUB_ENV"
+
+      # Obszar 3: raport SARIF (wszystkie poziomy, bez przerywania przeplywu)
+      - name: Raport Trivy w formacie SARIF
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: projekt-api:do-skanowania
+          format: sarif
+          output: trivy-raport.sarif
+          exit-code: "0"
+          vuln-type: os,library
+
+      - name: Raport Trivy w formacie JSON (do podsumowania)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: projekt-api:do-skanowania
+          format: json
+          output: trivy-raport.json
+          exit-code: "0"
+          vuln-type: os,library
+
+      - name: Skanowanie obrazu narzedziem Trivy (brama)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: projekt-api:do-skanowania
           format: table
-          # Kod wyjscia rozny od zera przerywa caly przeplyw.
           exit-code: "1"
-          # Pominiecie podatnosci, dla ktorych nie istnieje jeszcze poprawka.
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+
+      # Raport zachowywany rowniez wtedy, gdy brama odrzucila obraz
+      - name: Publikacja raportu jako artefakt uruchomienia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-raport
+          path: trivy-raport.sarif
 
       - name: Wyznaczenie znacznikow obrazu
         id: metadane
@@ -68,3 +105,30 @@ jobs:
           tags: ${{ steps.metadane.outputs.tags }}
           labels: ${{ steps.metadane.outputs.labels }}
           cache-from: type=gha
+
+      # Obszar 4: podsumowanie uruchomienia
+      - name: Podsumowanie uruchomienia
+        if: always()
+        env:
+          ZNACZNIKI: ${{ steps.metadane.outputs.tags }}
+        run: |
+          {
+            echo "## Podsumowanie CD"
+            echo "### Opublikowane znaczniki"
+            echo '```'
+            echo "${ZNACZNIKI:-brak (publikacja nie nastapila)}"
+            echo '```'
+            echo "### Podatnosci wedlug istotnosci (wszystkie, rowniez bez poprawki)"
+            echo "| Poziom | Liczba |"
+            echo "|---|---|"
+            if [ -f trivy-raport.json ]; then
+              for poziom in CRITICAL HIGH MEDIUM LOW; do
+                liczba=$(jq --arg p "$poziom" \
+                  '[.Results[]?.Vulnerabilities[]? | select(.Severity == $p)] | length' \
+                  trivy-raport.json)
+                echo "| $poziom | $liczba |"
+              done
+            fi
+            echo "### Czas budowy"
+            echo "${CZAS_BUDOWY:-?} s"
+          } >> "$GITHUB_STEP_SUMMARY"
