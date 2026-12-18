@@ -6,3 +6,6 @@ scikit-learn==1.9.1
 numpy
 pyyaml
 psycopg2-binary
+# Lab 9: minimalne wersje bez znanych podatnosci HIGH (raport Trivy)
+msgpack>=1.2.3
+urllib3>=2.8.0

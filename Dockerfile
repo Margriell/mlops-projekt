@@ -9,6 +9,15 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements-api.txt
 FROM python:3.13-slim
 WORKDIR /app
 
+# Lab 9: aktualizacja pakietow systemowych i setuptools z obrazu bazowego,
+# zeby skaner Trivy nie zglaszal naprawialnych podatnosci HIGH/CRITICAL
+# oraz usuniecie pip (niepotrzebny w dzialajacym kontenerze, a zawiera
+# wlasne, starsze kopie bibliotek msgpack i urllib3 w pip/_vendor)
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade "setuptools>=78.1.1" \
+    && pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.13/ensurepip
+
 # Przeniesienie gotowych pakietow z etapu budowania
 COPY --from=builder /install /usr/local
 
