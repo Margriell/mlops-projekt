@@ -13,8 +13,8 @@ Model `RandomForestClassifier` na zbiorze Breast Cancer Wisconsin, strojony Optu
 | `src/api.py`, `tests/test_api.py` | 5 | FastAPI: `/health`, `/predict`, `/predict-batch`, `/model-info` |
 | `config.yaml`, `src/config.py`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `requirements-api.txt` | 6 | konfiguracja, konteneryzacja, Compose |
 | `.env.example`, `src/db.py`, `docker/` | 7 | sekrety, zapis predykcji do PostgreSQL, `/history`, MLflow na PostgreSQL |
-| `.github/workflows/ci.yml`, `src/wersja.py` | 8 | CI: lint + testy |
-| `.github/workflows/cd.yml` | 9 | CD: budowa, skan Trivy, publikacja w Docker Hub |
+| `.github/workflows/ci.yml`, `src/wersja.py` | 8 | CI: lint + testy, model gałęzi GitFlow |
+| `.github/workflows/cd.yml`, `.github/workflows/jakosc.yml` | 9 | CD: budowa, skan Trivy, publikacja w Docker Hub; brama jakości jako przepływ wielokrotnego użytku |
 
 ## Szybki start
 
@@ -136,44 +136,112 @@ Finalny obraz działa jako użytkownik nieuprzywilejowany `aplikacja`.
   (tworzonej przez `docker/init-db.sql`), a artefakty nadal w wolumenie `mlflow-data`.
   Osobna baza oddziela dane aplikacji od tabel zarządzanych migracjami MLflow.
 
-## Lab 8 – model gałęzi GitFlow
+## Lab 8 – model gałęzi GitFlow i CI
 
 ```
-main      o-----------------------------o------> wydania (v1.0.0, v1.0.1 ...)
-           \                           /
-develop     o----o--------o-----------o--------> integracja
-                  \      /
-feature/x          o----o                         pojedyncza zmiana
+main      o---------------------o (v1.0.0) --------------o (v1.0.1) -----------o (v1.1.0)
+           \                     \                        /                    /
+develop     o----o----o-----------o----o (zmiany rozwojowe) \--o (poprawka)-----o (release)
+                  \      /                                   hotfix/*           release/1.1.0
+feature/x          o----o
 ```
 
-`feature/*` → `develop` → `main`, każde scalenie przez pull request z wymaganym
-statusem **Lint i testy** i jedną akceptacją recenzenta.
+`feature/*` → `develop` → `main`, każde scalenie przez pull request. CI (`ci.yml`) uruchamia
+`make lint` i `make test` w czystym środowisku na Ubuntu przy każdym PR do `main` i `develop`.
+Obie gałęzie są chronione: wymagany PR, kontrola **jakosc / Lint i testy** i gałąź aktualna
+względem bazy. Próba pusha prosto do `develop` została odrzucona przez serwer
+(`GH006: Protected branch update failed`).
+
+**Liczba akceptacji.** W skrypcie jest 1 wymagana akceptacja, ale pracuję sama, a autor PR-a
+nie może zatwierdzić własnej zmiany. Na czas laboratorium ustawiłam 0 (reszta reguły bez zmian).
+Przy pracy w parach wraca 1.
+
+**Cykl z błędem (ćwiczenie 4).** Do `src/wersja.py` dodałam nieużywany `import os`.
+CI w PR #2 przerwało się na kroku analizy statycznej: `F401 'os' imported but unused`,
+`src/wersja.py:3:8`. Po usunięciu importu i kolejnym pushu ten sam PR przeszedł na zielono.
 
 ### Hotfix (zadanie samodzielne)
 
-```
-main     o---------o (v1.0.0) ---------------o (v1.0.1)
-          \         \                       /
-           \         hotfix/x  o-----------o
-            \                               \
-develop      o----o----o (zmiana rozwojowa)---o (poprawka doprowadzona do develop)
-```
+Błąd w wydaniu 1.0.0: `GET /history?limit=-5` kończył się błędem 500
+(`LIMIT must not be negative` z PostgreSQL). Przebieg:
+
+1. `main` → tag `v1.0.0` (po scaleniu `develop` do `main`),
+2. `develop` dostał niezależne zmiany (PR #6, #7), więc `main` i `develop` przestały być tożsame,
+3. `hotfix/limit-historii` odchodzi z `main`, poprawka to `Query(10, ge=1, le=100)` w `/history`
+   plus test `test_history_zly_limit_422` (przed poprawką oblewał, po niej przechodzi),
+4. PR #8 do `main` → tag `v1.0.1`,
+5. PR #9 doprowadził poprawkę do `develop`.
 
 1. **Dlaczego `hotfix/*` wychodzi z `main`?** Poprawka ma trafić do kodu, który jest
-   wydany. `develop` zawiera już niewydane zmiany – gałąź z `develop` przeniosłaby je do
-   wydania poprawkowego razem z poprawką.
+   wydany. `develop` zawiera już niewydane zmiany (tu: punkt `/version`) – gałąź z `develop`
+   przeniosłaby je do wydania poprawkowego razem z poprawką.
 2. **Co jeśli pominąć scalenie poprawki do `develop`?** Następne wydanie (`develop` →
    `main`) przywróciłoby błąd, bo `develop` nie zna poprawki – regresja w kolejnej wersji.
 
 ## Lab 9 – obraz w Docker Hub
 
-![CD](https://github.com/UZYTKOWNIK/REPOZYTORIUM/actions/workflows/cd.yml/badge.svg)
+[![CD](https://github.com/Margriell/mlops-projekt/actions/workflows/cd.yml/badge.svg)](https://github.com/Margriell/mlops-projekt/actions/workflows/cd.yml)
+
+Przepływ `cd.yml` startuje po scaleniu do `main` oraz po wypchnięciu etykiety `v*.*.*`.
+Kroki: brama jakości (`jakosc.yml`) → budowa obrazu → skan Trivy → tagi → logowanie → publikacja.
+Login do Docker Hub jest zmienną repozytorium `DOCKERHUB_USERNAME` (jawny, jest w nazwie obrazu),
+a token sekretem `DOCKERHUB_TOKEN` (maskowany w logach, osobny token `github-actions-mlops`).
+
+### Pobranie i uruchomienie
 
 ```bash
-docker pull UZYTKOWNIK/projekt-api:1.0.0
-docker run -p 8000:8000 -e MLFLOW_URI=http://host.docker.internal:5000 UZYTKOWNIK/projekt-api:1.0.0
+docker pull margrie/projekt-api:1.1.0
+# API ładuje model z MLflow przy starcie, więc MLflow musi działać i mieć model z aliasem champion
+docker run -p 8000:8000 -e MLFLOW_URI=http://host.docker.internal:5000 margrie/projekt-api:1.1.0
+curl http://127.0.0.1:8000/version
 ```
 
-Znaczniki: `latest` (ruchomy, tylko z `main`), `sha-xxxxxxx` (niezmienny, wskazuje commit),
-`1.0.0` (niezmienne wydanie – **ten używamy do wdrożenia produkcyjnego**, bo jest
-powtarzalny i umożliwia wycofanie), `1.0` (ruchomy w obrębie wydania, przyjmuje poprawki).
+### Znaczniki obrazu
+
+| Znacznik | Charakter | Po co |
+|---|---|---|
+| `latest` | ruchomy, tylko z `main` | wygodne pobranie bieżącej wersji |
+| `sha-xxxxxxx` | niezmienny | wskazuje dokładny commit, najważniejszy przy diagnozie awarii |
+| `1.1.0` | niezmienny | wdrożenie konkretnego wydania |
+| `1.1` | ruchomy w obrębie wydania | automatycznie przyjmuje kolejne poprawki |
+
+**Do wdrożenia produkcyjnego użyłabym `1.1.0`.** Jest niezmienny, więc wdrożenie da się
+powtórzyć i wycofać do poprzedniej wersji. `latest` i `1.1` się przesuwają, a `sha-…` jest
+dokładny, ale nic nie mówi o numerze wydania.
+
+Etykieta `org.opencontainers.image.revision` w obrazie `1.0.0` jest równa commitowi
+oznaczonemu `v1.0.0` (`40e4319…`), więc z samego obrazu da się odtworzyć kod.
+
+### Skan Trivy jako brama
+
+Próg `CRITICAL,HIGH` z pominięciem błędów bez poprawki (`ignore-unfixed`): czysty obraz
+przechodzi bez podatności. Po obniżeniu progu do wszystkich poziomów i wyłączeniu
+`ignore-unfixed` skaner znajduje **177 podatności** (49 HIGH, 60 MEDIUM, 68 LOW)
+i kończy się kodem 1, czyli brama zatrzymuje obraz. Taki próg byłby w praktyce nie do
+utrzymania, bo większość z nich nie ma jeszcze poprawki u dostawcy.
+W `Dockerfile` finalny etap robi `apt-get upgrade` i usuwa `pip`, żeby obraz przechodził bramę.
+
+### Zadanie 2: publikacja po weryfikacji
+
+* **`needs` zamiast `workflow_run`.** Zadanie publikujące ma `needs: jakosc`, więc cały
+  proces to jedno uruchomienie na tym samym commicie, a niepowodzenie testów widać od razu
+  w tym samym miejscu. `workflow_run` startuje osobne uruchomienie po zakończeniu CI,
+  działa na domyślnej gałęzi i trzeba ręcznie przekazywać kontekst (commit, etykieta), a to
+  łatwo pomylić. Dla pipeline'u, który i tak jest liniowy, `needs` jest prostsze.
+* **Przepływ wielokrotnego użytku.** `jakosc.yml` (`on: workflow_call`) jest wywoływany z
+  `ci.yml` i `cd.yml`, więc definicja bramy jakości jest tylko w jednym miejscu.
+  Nazwa kontroli w PR zmieniła się przez to na `jakosc / Lint i testy`.
+* **Raport SARIF** jest zapisywany jako artefakt uruchomienia z `if: always()`, więc
+  zostaje także wtedy, gdy brama odrzuci obraz.
+* **Podsumowanie** uruchomienia (`GITHUB_STEP_SUMMARY`): opublikowane tagi, liczba podatności
+  według istotności i czas budowy.
+
+### Wydanie 1.1.0 ścieżką `release/*`
+
+Zmiana funkcjonalna: punkt `/version` (PR #7, zmiana zgodna wstecz, więc rośnie człon
+mniejszy). Potem `release/1.1.0` z `develop`, w niej tylko zmiany przygotowawcze (numer wersji,
+dokumentacja), PR do `main`, tag `v1.1.0` i zwrotne scalenie do `develop`.
+
+**Dlaczego zwrotne scalenie jest potrzebne?** Zmiany przygotowawcze (numer wersji, README)
+trafiły tylko do `release/1.1.0` i `main`. Bez scalenia do `develop` następne wydanie
+(`develop` → `main`) wróciłoby do starego numeru wersji i zgubiło te zmiany w dokumentacji.
