@@ -81,3 +81,10 @@ def test_model_info(klient, monkeypatch):
 def test_history_bez_bazy_503(klient):
     odpowiedz = klient.get("/history")
     assert odpowiedz.status_code == 503
+
+
+@pytest.mark.parametrize("limit", [-5, 0, 101])
+def test_history_zly_limit_422(klient, limit):
+    """Limit spoza zakresu 1-100 jest odrzucany, zamiast dawac blad 500 z bazy."""
+    odpowiedz = klient.get(f"/history?limit={limit}")
+    assert odpowiedz.status_code == 422
