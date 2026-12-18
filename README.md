@@ -7,6 +7,7 @@ Model `RandomForestClassifier` na zbiorze Breast Cancer Wisconsin, strojony Optu
 
 | Ścieżka | Lab | Rola |
 |---|---|---|
+| `requirements.txt`, `environment.yml`, `pyproject.toml`, `.dvc/`, `data/*.dvc`, `notebooks/` | 1 | środowisko (venv, uv, conda) i wersjonowanie danych (DVC) |
 | `lab2.py` | 2 | Optuna: baseline, strojenie, wizualizacje |
 | `src/train_tracked.py`, `src/tune_tracked.py`, `src/tune_nested.py`, `src/register_model*.py`, `src/compare_versions.py`, `src/predict_from_registry.py` | 3 | MLflow: logowanie, callback Optuny, rejestr, aliasy |
 | `src/data.py`, `src/evaluate.py`, `src/train.py`, `src/tune.py`, `tests/`, `Makefile`, `pyproject.toml`, `.pre-commit-config.yaml` | 4 | modularyzacja, ruff, pytest, make, pre-commit |
@@ -27,6 +28,48 @@ curl http://127.0.0.1:8000/health
 ```
 
 Najważniejsze cele `make`: `lint`, `format`, `test`, `tune`, `train`, `serve`, `clean`, `all`.
+
+## Lab 1 – środowisko i dane (DVC)
+
+Środowisko lokalne to `.venv` (venv), zależności są w `requirements.txt` (pełne środowisko
+deweloperskie) oraz w `environment.yml` (conda, środowisko `mlops` na Pythonie 3.11).
+Dane są pod kontrolą DVC: w Gicie jest tylko mały plik `data/*.csv.dvc` z sumą kontrolną md5,
+a sam plik leży w magazynie.
+
+| Narzędzie | Czas instalacji `numpy` + `scikit-learn` | Plik z zależnościami | Odtworzenie jedną komendą | Kiedy używać |
+|---|---|---|---|---|
+| venv + pip | 131,8 s | `requirements.txt` (`pip freeze`) | `pip install -r requirements.txt` | prosty projekt w czystym Pythonie, bez dodatkowych narzędzi |
+| uv | 19,5 s (ok. 6,8× szybciej niż pip) | `requirements.txt` albo `pyproject.toml` | `uv pip install -r requirements.txt` | to samo co pip, tylko szybciej, np. w CI i przy częstym odtwarzaniu środowiska |
+| conda | 107,2 s (`conda install` po utworzeniu środowiska, samo `conda create python=3.11` to 65,5 s) | `environment.yml` | `conda env create -f environment.yml` (61,3 s) | gdy potrzebne są zależności spoza Pythona (CUDA, MKL, kompilatory) albo konkretna wersja interpretera |
+| DVC | – | pliki `*.dvc` | `dvc pull` | wersjonuje **dane** i duże pliki; Git zostaje przy kodzie, a w repozytorium ląduje tylko wskaźnik z hashem, więc rozmiar repo nie zależy od rozmiaru danych |
+
+Pomiary robiłam na tym samym komputerze (Windows 11, to samo łącze), za każdym razem od zera:
+`pip --no-cache-dir`, `uv --no-cache`, `conda` ze świeżym środowiskiem.
+
+**Drugi magazyn DVC.** Oprócz `lokalny` (`C:/dvc-store`, domyślny, dane `housing.csv`)
+skonfigurowałam magazyn `drugi` (`C:/dvc-store-drugi`) i wypchnęłam do niego drugi zbiór
+`data/diabetes.csv` poleceniem `dvc push -r drugi`. Skrypt proponuje tu Dysk Google lub dysk
+sieciowy, ale nie miałam do żadnego z nich dostępu, więc drugi katalog lokalny robi jego
+rolę. Zmiana typu magazynu to w DVC tylko inny adres w `.dvc/config`.
+
+**Odtworzenie projektu z samego repozytorium.** Kolegi z grupy nie miałam, więc sklonowałam
+własne repozytorium do pustego katalogu i odtworzyłam środowisko (`uv venv`,
+`uv pip install -r requirements.txt` – 98 s), dane (`dvc pull`) oraz uruchomiłam `ruff` i testy.
+Na jakie problemy trafiłam:
+
+1. `dvc` nie było w `requirements.txt` (był zainstalowany tylko lokalnie), więc w klonie
+   `dvc pull` kończył się błędem `No module named dvc`. Dopisałam `dvc` do zależności.
+2. Magazyn DVC to katalog na moim komputerze (`C:/dvc-store`), więc `dvc pull` zadziała
+   tylko tam, gdzie ten katalog jest osiągalny. Na innym komputerze trzeba by dać magazyn
+   w sieci albo w chmurze (S3, Dysk Google, Azure Blob).
+3. `conda env create -f environment.yml` pytał o akceptację licencji kanału `defaults`
+   Anaconda. W `environment.yml` zostawiłam tylko `conda-forge` i uruchamiam z
+   `CONDA_DEFAULT_CHANNELS=conda-forge`. Plik wyeksportowałam z `--no-builds` i bez linii
+   `prefix:` (zawierała ścieżkę z nazwą użytkownika). Zawiera pakiety Windowsowe (`vc`, `ucrt`),
+   więc na Linuxie trzeba by go wyeksportować od nowa.
+
+**Repozytorium.** W skrypcie jest prywatne repozytorium, ale ochrona gałęzi z Lab 8 nie działa
+na prywatnym repozytorium w darmowym planie, więc jest ono publiczne.
 
 ## Lab 2 – Optuna
 

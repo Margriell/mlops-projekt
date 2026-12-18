@@ -14,5 +14,7 @@ mlartifacts/
 optuna.db
 confusion_matrix.png
 
-# Dane wersjonowane przez DVC
-data/
+# Notebooki
+.ipynb_checkpoints/
+
+# Dane sa wersjonowane przez DVC: data/.gitignore tworzy sam dvc add
