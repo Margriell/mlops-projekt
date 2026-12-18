@@ -7,7 +7,7 @@ install:
 	pip install -r requirements.txt
 
 data:
-	@echo "Pominelismy DVC, korzystamy z danych scikit-learn"
+	dvc pull
 
 lint:
 	ruff check $(KATALOGI)
