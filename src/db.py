@@ -6,6 +6,9 @@ import os
 import psycopg2
 import psycopg2.extras
 
+# Sekundy; bez limitu nieosiagalna baza zawieszalaby start i zadania
+CZAS_NA_POLACZENIE = 3
+
 SQL_UTWORZ_TABELE = """
 CREATE TABLE IF NOT EXISTS predykcje (
     id SERIAL PRIMARY KEY,
@@ -23,7 +26,7 @@ def pobierz_dsn() -> str | None:
 
 def inicjalizuj_baze(dsn: str) -> None:
     """Tworzy tabele predykcji, jesli jeszcze nie istnieje."""
-    polaczenie = psycopg2.connect(dsn)
+    polaczenie = psycopg2.connect(dsn, connect_timeout=CZAS_NA_POLACZENIE)
     try:
         with polaczenie, polaczenie.cursor() as kursor:
             kursor.execute(SQL_UTWORZ_TABELE)
@@ -33,7 +36,7 @@ def inicjalizuj_baze(dsn: str) -> None:
 
 def zapisz_predykcje(dsn: str, cechy: list[float], wynik: int) -> None:
     """Zapisuje pojedyncza predykcje wraz z danymi wejsciowymi."""
-    polaczenie = psycopg2.connect(dsn)
+    polaczenie = psycopg2.connect(dsn, connect_timeout=CZAS_NA_POLACZENIE)
     try:
         with polaczenie, polaczenie.cursor() as kursor:
             kursor.execute(
@@ -46,7 +49,7 @@ def zapisz_predykcje(dsn: str, cechy: list[float], wynik: int) -> None:
 
 def pobierz_historie(dsn: str, limit: int = 10) -> list[dict]:
     """Zwraca ostatnie rekordy historii predykcji, od najnowszego."""
-    polaczenie = psycopg2.connect(dsn)
+    polaczenie = psycopg2.connect(dsn, connect_timeout=CZAS_NA_POLACZENIE)
     try:
         with (
             polaczenie,

@@ -32,6 +32,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      ZRODLO_MODELU: rejestr
       MLFLOW_URI: http://mlflow:5000
       DATABASE_URL: postgresql://mlflow:${POSTGRES_PASSWORD}@db:5432/mlflow
     depends_on:

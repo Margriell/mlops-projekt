@@ -1,6 +1,6 @@
 """Informacja o wersji uslugi predykcyjnej."""
 
-WERSJA_API = "1.1.0"
+WERSJA_API = "1.2.0"
 
 
 def pobierz_wersje() -> str:

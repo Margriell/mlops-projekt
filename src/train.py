@@ -16,7 +16,8 @@ from src.config import (
 from src.data import load_data, split_data
 from src.evaluate import evaluate_model
 
-DOMYSLNE_PARAMETRY = {"n_estimators": 100, "max_depth": 5}
+# Najlepszy wynik Optuny; uzywane takze w CD, gdzie nie ma pliku optuna.db
+DOMYSLNE_PARAMETRY = {"n_estimators": 50, "max_depth": 5}
 
 
 def get_best_params():
